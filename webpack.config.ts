@@ -23,6 +23,10 @@ function browserOpenCommand() {
 	}
 }
 
+// Path the site is served under, without a trailing slash (i.e. `/xivanalysis-TC`
+// for GitHub Pages project sites). Empty when served from the domain root.
+const PUBLIC_URL = (process.env.PUBLIC_URL ?? '').replace(/\/+$/, '')
+
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 
 interface Environment {
@@ -42,7 +46,7 @@ export default (env: Environment, {
 	entry: {index: './src/index'},
 	output: {
 		path: path.resolve(__dirname, 'build'),
-		publicPath: '/',
+		publicPath: `${PUBLIC_URL}/`,
 		filename: mode === 'development'
 			? 'assets/[name].js'
 			: 'assets/[name].[contenthash:8].js',
@@ -95,7 +99,7 @@ export default (env: Environment, {
 		new webpack.DefinePlugin({
 			'process.env': {
 				NODE_ENV: JSON.stringify(process.env.NODE_ENV ?? 'development'),
-				PUBLIC_URL: JSON.stringify(''),
+				PUBLIC_URL: JSON.stringify(PUBLIC_URL),
 				LOCALE_COMPLETION: calculateLocaleCompletion(),
 				...getReactAppEnvironment(),
 			},

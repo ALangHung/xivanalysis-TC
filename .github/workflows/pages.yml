@@ -1,0 +1,54 @@
+name: deploy to github pages
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+    - dawntrail
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deployment at a time, but let an in-progress deployment finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Forks only - the upstream repository deploys via build.yml.
+    if: github.repository_owner != 'xivanalysis'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: ./.github/actions/prepare-workspace
+    - id: pages
+      uses: actions/configure-pages@v5
+    - name: build
+      env:
+        # Project sites are served from /<repository>/
+        PUBLIC_URL: ${{ steps.pages.outputs.base_path }}
+        # Don't report errors from forks to the upstream Sentry project.
+        REACT_APP_SENTRY_DSN: ''
+      run: |
+        pnpm run extract
+        export REACT_APP_VERSION=$GITHUB_RUN_NUMBER
+        export REACT_APP_GIT_COMMIT=$(git rev-parse --short HEAD)
+        export REACT_APP_GIT_BRANCH=$GITHUB_REF_NAME
+        CI=false NODE_ENV=production pnpm run build
+        # GitHub Pages has no SPA fallback; serve the app for unknown paths.
+        cp build/index.html build/404.html
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: build
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - id: deployment
+      uses: actions/deploy-pages@v4
