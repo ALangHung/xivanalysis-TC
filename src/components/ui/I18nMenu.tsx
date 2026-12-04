@@ -5,7 +5,7 @@ import {Observer} from 'mobx-react'
 import {Component, ContextType,  MouseEvent} from 'react'
 import {Dropdown, DropdownItemProps, Icon, Image} from 'semantic-ui-react'
 import {StoreContext} from 'store'
-import {gameLanguageEditions} from 'store/i18n'
+import {isGameLanguage} from 'store/i18n'
 import crowdinLogo from './crowdin-dark-symbol.png'
 import styles from './I18nMenu.module.css'
 
@@ -31,7 +31,7 @@ export class I18nMenu extends Component {
 	@computed
 	get gameLanguageOptions() {
 		return Object.entries(LANGUAGES)
-			.filter(([, data]) => gameLanguageEditions.includes(data.gameEdition))
+			.filter(([lang]) => isGameLanguage(lang as Language))
 			.map(([lang, data]) => ({
 				...data.menu,
 				value: lang,

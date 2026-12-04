@@ -9,7 +9,9 @@ import {
 } from '@xivanalysis/tooltips'
 import {useDataContext} from 'components/DataContext'
 import {ActionKey, ITEM_ID_OFFSET} from 'data/ACTIONS'
+import {LANGUAGES} from 'data/LANGUAGES'
 import {StatusKey, STATUS_ID_OFFSET} from 'data/STATUSES'
+import {XIVAPI_BASE_URL} from 'data/xivapi'
 import {useObserver} from 'mobx-react'
 import {CSSProperties, memo, ReactNode, useContext, useState} from 'react'
 import {createPortal} from 'react-dom'
@@ -27,15 +29,11 @@ export interface ProviderProps {
 export function Provider({children}: ProviderProps) {
 	const {i18nStore} = useContext(StoreContext)
 
-	// const baseUrl = i18nStore.gameLanguage === Language.CHINESE
-	// 	? 'https://cafemaker.wakingsands.com'
-	// 	: undefined
-	const baseUrl = 'https://v2.xivapi.com/api'
-
 	return useObserver(() => (
 		<TooltipProvider
-			language={i18nStore.safeGameLanguage}
-			baseUrl={baseUrl}
+			// XIVAPI uses its own language codes (i.e. `chs`, `tc`), map onto those.
+			language={LANGUAGES[i18nStore.safeGameLanguage].xivapiLanguage ?? 'en'}
+			baseUrl={XIVAPI_BASE_URL}
 		>
 			{children}
 		</TooltipProvider>

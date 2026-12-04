@@ -4,6 +4,11 @@ import {GameEdition} from './EDITIONS'
 interface LanguageData {
 	enable: boolean
 	gameEdition: GameEdition
+	/**
+	 * Language code used by XIVAPI for game data in this language. Languages
+	 * without a value cannot be selected as a game language.
+	 */
+	xivapiLanguage?: string
 	menu: StrictDropdownItemProps
 }
 
@@ -24,6 +29,7 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		},
 		enable: true,
 		gameEdition: GameEdition.GLOBAL,
+		xivapiLanguage: 'en',
 	},
 	[Language.JAPANESE]: {
 		menu: {
@@ -32,6 +38,7 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		},
 		enable: true,
 		gameEdition: GameEdition.GLOBAL,
+		xivapiLanguage: 'ja',
 	},
 	[Language.FRENCH]: {
 		menu: {
@@ -40,6 +47,7 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		},
 		enable: true,
 		gameEdition: GameEdition.GLOBAL,
+		xivapiLanguage: 'fr',
 	},
 	[Language.GERMAN]: {
 		menu: {
@@ -48,6 +56,7 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		},
 		enable: true,
 		gameEdition: GameEdition.GLOBAL,
+		xivapiLanguage: 'de',
 	},
 	[Language.KOREAN]: {
 		menu: {
@@ -56,6 +65,7 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		},
 		enable: true,
 		gameEdition: GameEdition.KOREAN,
+		xivapiLanguage: 'ko',
 	},
 	[Language.CHINESE]: {
 		menu: {
@@ -64,6 +74,7 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		},
 		enable: true,
 		gameEdition: GameEdition.CHINESE,
+		xivapiLanguage: 'chs',
 	},
 }
 

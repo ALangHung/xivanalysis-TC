@@ -1,16 +1,15 @@
-import {GameEdition} from 'data/EDITIONS'
 import {Language, LANGUAGES} from 'data/LANGUAGES'
 import {action, computed, observable} from 'mobx'
 import {getUserLanguage} from 'utilities'
 
-export const gameLanguageEditions: GameEdition[] = [
-	GameEdition.GLOBAL,
-	// GameEdition.CHINESE, // Cafemaker
-]
+/** Whether game data (via XIVAPI) is available in the given language. */
+export function isGameLanguage(language: Language): boolean {
+	return LANGUAGES[language]?.xivapiLanguage != null
+}
 
 function getGameLanguage(language: Language): Language {
 	// Check if the language is a game language, fall back to EN
-	if (gameLanguageEditions.includes(LANGUAGES[language].gameEdition)) {
+	if (isGameLanguage(language)) {
 		return language
 	}
 	return Language.ENGLISH
