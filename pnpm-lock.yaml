@@ -7,6 +7,11 @@ settings:
 overrides:
   babel-core: 7.0.0-bridge.0
 
+patchedDependencies:
+  '@xivanalysis/tooltips':
+    hash: 79db254482b853a71703094eb5d629f9dff517a428bf7e0964aba4df35f31009
+    path: patches/@xivanalysis__tooltips.patch
+
 importers:
 
   .:
@@ -34,7 +39,7 @@ importers:
         version: 3.12.0(react@16.14.0)
       '@xivanalysis/tooltips':
         specifier: ^0.1.6
-        version: 0.1.6(react-dom@16.14.0(react@16.14.0))(react@16.14.0)
+        version: 0.1.6(patch_hash=79db254482b853a71703094eb5d629f9dff517a428bf7e0964aba4df35f31009)(react-dom@16.14.0(react@16.14.0))(react@16.14.0)
       chart.js:
         specifier: ^2.7.2
         version: 2.9.4
@@ -8813,7 +8818,7 @@ snapshots:
     optionalDependencies:
       webpack-dev-server: 4.0.0-beta.0(webpack-cli@4.3.1)(webpack@5.75.0)
 
-  '@xivanalysis/tooltips@0.1.6(react-dom@16.14.0(react@16.14.0))(react@16.14.0)':
+  '@xivanalysis/tooltips@0.1.6(patch_hash=79db254482b853a71703094eb5d629f9dff517a428bf7e0964aba4df35f31009)(react-dom@16.14.0(react@16.14.0))(react@16.14.0)':
     dependencies:
       '@babel/runtime': 7.14.0
       '@compiled/react': 0.6.13(react@16.14.0)

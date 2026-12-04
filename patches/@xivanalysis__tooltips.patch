@@ -1,0 +1,36 @@
+diff --git a/lib/detail/action.js b/lib/detail/action.js
+index e249e80d30a80d74e8a0d65381b3d10b781a82bc..d8bd999059ac55dff47c5218f72db076abb87d9b 100644
+--- a/lib/detail/action.js
++++ b/lib/detail/action.js
+@@ -246,7 +246,8 @@ var getHeaderMeta = function getHeaderMeta(data, strings) {
+ var getMeta = function getMeta(data, strings) {
+   return [{
+     name: strings.acquired,
+-    value: "".concat(data.learntBy, " Lv. ").concat(data.learntAt)
++    // Hide the job abbreviation when the action has none (role actions, replacement actions, etc.)
++    value: data.learntBy ? "".concat(data.learntBy, " Lv. ").concat(data.learntAt) : "Lv. ".concat(data.learntAt)
+   }, {
+     name: strings.affinity,
+     value: data.affinity
+diff --git a/lib/detail/detail.js b/lib/detail/detail.js
+index d9e5f25c183e55a232436361ed4f416c6f5e1717..07d116fbf5540b52ecece45465e03a4a8f7c2b0b 100644
+--- a/lib/detail/detail.js
++++ b/lib/detail/detail.js
+@@ -69,7 +69,7 @@ var Detail = exports.Detail = /*#__PURE__*/(0, _react.memo)(function Detail(prop
+       columnNumber: 5
+     }
+   }))), /*#__PURE__*/_react["default"].createElement(Attribution, {
+-    href: "https://xivapi.com",
++    href: "https://xivapi-v2.xivcdn.com",
+     target: "_blank",
+     rel: "noopener noreferrer",
+     __self: this,
+@@ -78,7 +78,7 @@ var Detail = exports.Detail = /*#__PURE__*/(0, _react.memo)(function Detail(prop
+       lineNumber: 29,
+       columnNumber: 4
+     }
+-  }, "xivapi.com"));
++  }, "xivapi-v2.xivcdn.com"));
+ });
+ function Content(_ref) {
+   var sheet = _ref.sheet,

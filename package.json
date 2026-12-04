@@ -27,7 +27,10 @@
     "neverBuiltDependencies": [
       "core-js",
       "core-js-pure"
-    ]
+    ],
+    "patchedDependencies": {
+      "@xivanalysis/tooltips": "patches/@xivanalysis__tooltips.patch"
+    }
   },
   "dependencies": {
     "@babel/runtime-corejs3": "^7.26.9",
