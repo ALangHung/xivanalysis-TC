@@ -35,6 +35,7 @@ const editionName = {
 	[GameEdition.GLOBAL]: <Icon name="globe"/>,
 	[GameEdition.KOREAN]: 'KR',
 	[GameEdition.CHINESE]: 'CN',
+	[GameEdition.TAIWAN]: 'TW',
 }
 
 export interface ReportFlowProps {

@@ -5,7 +5,8 @@ import {stringBefore} from './strings'
 
 const SHORT_LANGUAGE_MAP = Object.keys(LANGUAGES).reduce(
 	(carry, key) => {
-		carry[stringBefore(key, '-')] = key as Language
+		// First entry wins, so that i.e. `zh` maps to `zh` rather than `zh-TW`
+		carry[stringBefore(key, '-')] ??= key as Language
 		return carry
 	},
 	{} as Record<string, Language>,

@@ -7,7 +7,7 @@ const config: LinguiConfig = {
 		include: ["<rootDir>/src"],
 		exclude: ["**/*.d.ts"],
 	}],
-	locales: ["de", "en", "fr", "ja", "ko", "zh"],
+	locales: ["de", "en", "fr", "ja", "ko", "zh", "zh-TW"],
 	sourceLocale: "en",
 	fallbackLocales: {
 		default: "en",

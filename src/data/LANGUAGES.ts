@@ -19,6 +19,7 @@ export enum Language {
 	GERMAN = 'de',
 	KOREAN = 'ko',
 	CHINESE = 'zh',
+	TRADITIONAL_CHINESE = 'zh-TW',
 }
 
 export const LANGUAGES: Record<Language, LanguageData> = {
@@ -75,6 +76,15 @@ export const LANGUAGES: Record<Language, LanguageData> = {
 		enable: true,
 		gameEdition: GameEdition.CHINESE,
 		xivapiLanguage: 'chs',
+	},
+	[Language.TRADITIONAL_CHINESE]: {
+		menu: {
+			text: '繁體中文',
+			flag: 'tw',
+		},
+		enable: true,
+		gameEdition: GameEdition.TAIWAN,
+		xivapiLanguage: 'tc',
 	},
 }
 
