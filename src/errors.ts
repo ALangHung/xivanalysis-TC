@@ -83,16 +83,28 @@ export class TooManyRequestsError extends GlobalError {
 	detail = 'Too many requests. Please wait a little while before trying again.'
 }
 
-export class MissingApiKeyError extends GlobalError {
+export class FflogsLoginRequiredError extends GlobalError {
 	override severity = SEVERITY.WARNING
-	override message = 'FF Logs API key required.'
-	detail = 'xivanalysis now requests data from FF Logs using your own API key, so the API quota used is yours. Enter your FF Logs V1 client key in the sidebar settings ("FF Logs API key"), then try again. You can create one on your FF Logs profile page.'
+	override message = 'Sign in to FF Logs to continue.'
+	detail = 'xivanalysis now requests data from FF Logs with your own FF Logs account, so the API quota used is yours. Use "Sign in with FF Logs" in the sidebar settings, then try again.'
 }
 
-export class InvalidApiKeyError extends GlobalError {
+export class FflogsLoginExpiredError extends GlobalError {
 	override severity = SEVERITY.WARNING
-	override message = 'FF Logs rejected your API key.'
-	detail = 'FF Logs did not accept the API key saved in the sidebar settings. Check that you copied your V1 client key correctly from your FF Logs profile page, save it again, and retry.'
+	override message = 'Your FF Logs sign-in has expired.'
+	detail = 'FF Logs no longer accepts the sign-in saved in this browser. Use "Sign in with FF Logs" in the sidebar settings again, then retry.'
+}
+
+export class FflogsLoginFailedError extends GlobalError {
+	override severity = SEVERITY.WARNING
+	override message = 'Signing in to FF Logs did not complete.'
+	detail = 'FF Logs sent you back, but the sign-in could not be finished. Use "Sign in with FF Logs" in the sidebar settings to try again.'
+}
+
+export class FflogsClientNotConfiguredError extends GlobalError {
+	override severity = SEVERITY.ERROR
+	override message = 'FF Logs sign-in is not set up.'
+	detail = 'This build has no FF Logs client ID. Create a client on FF Logs (API clients page) with this site as a redirect URL, then set REACT_APP_FFLOGS_CLIENT_ID and rebuild.'
 }
 
 export class UnknownApiError extends GlobalError {

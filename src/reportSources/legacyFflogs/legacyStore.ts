@@ -1,12 +1,10 @@
 import * as Sentry from '@sentry/browser'
 import * as Errors from 'errors'
-import ky from 'ky'
-import _ from 'lodash'
 import {action, observable, runInAction} from 'mobx'
 import {globalErrorStore} from 'store/globalError'
 import {settingsStore} from 'store/settings'
 import {ProcessedReportFightsResponse, ReportFightsQuery, ReportFightsResponse} from './eventTypes'
-import {fetchFflogs, getCache} from './fflogsApi'
+import {fetchReportFights, getCache} from './fflogsApi'
 
 interface UnloadedReport {
 	loading: true
@@ -16,11 +14,6 @@ export interface Report extends ProcessedReportFightsResponse {
 	loading: false
 }
 export type PossiblyLoadedReport = UnloadedReport | Report
-
-interface ErrorResponse {
-	status: number
-	error: string
-}
 
 export class ReportStore {
 	@observable accessor report: PossiblyLoadedReport | undefined
@@ -47,16 +40,7 @@ export class ReportStore {
 				Sentry.captureException(error)
 				cache = undefined
 			}
-			response = await fetchFflogs<ReportFightsResponse>(
-				`report/fights/${code}`,
-				{
-					translate: 'true',
-					// bypassCache is handled via the local cache behaviour below, not by FFLogs.
-					..._.omitBy(_.omit(params, 'bypassCache'), _.isNil),
-				},
-				cache,
-				bypassCache ? 'bypass' : 'read',
-			)
+			response = await fetchReportFights(code, cache, bypassCache ? 'bypass' : 'read')
 		} catch (e) {
 			const error = e instanceof Error ? e : new Error(Object.prototype.toString.call(e))
 
@@ -64,15 +48,6 @@ export class ReportStore {
 			runInAction(() => {
 				this.report = undefined
 			})
-
-			// TODO: Add more error handling to this if they start cropping up more
-			if (error instanceof Errors.UnknownApiError && error.inner instanceof ky.HTTPError) {
-				const json: ErrorResponse | undefined = await error.inner.response.json().catch(_err => undefined)
-				if (json && json.error === 'This report does not exist or is private.') {
-					globalErrorStore.setGlobalError(new Errors.ReportNotFoundError())
-					return
-				}
-			}
 
 			if (error instanceof Errors.GlobalError) {
 				globalErrorStore.setGlobalError(error)

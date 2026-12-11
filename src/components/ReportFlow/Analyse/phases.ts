@@ -24,13 +24,45 @@ interface Window {
 }
 
 /**
- * Detect the phases of a pull from its events. FF Logs' v1 API does not expose
- * per-pull phase transition timestamps, so phases are derived from periods where
- * every enemy is untargetable (transitions, cutscenes, intermissions).
+ * Detect the phases of a pull. Phase transitions reported by FF Logs are used
+ * when available; otherwise phases are derived from the events, from periods
+ * where every enemy is untargetable (transitions, cutscenes, intermissions).
  *
  * Returns an empty array if the pull does not appear to have multiple phases.
  */
 export function detectPhases(report: Report, pull: Pull, events: readonly Event[]): Phase[] {
+	const reported = getReportedPhases(report, pull)
+	if (reported.length >= 2) {
+		return reported
+	}
+	return detectPhasesFromEvents(report, pull, events)
+}
+
+/** Phases from the transitions FF Logs observed for this pull. */
+export function getReportedPhases(report: Report, pull: Pull): Phase[] {
+	if (report.meta.source !== 'legacyFflogs') { return [] }
+	const fight = report.meta.fights.find(fight => fight.id.toString() === pull.id)
+	const transitions = fight?.phaseTransitions
+	if (fight == null || transitions == null || transitions.length === 0) { return [] }
+
+	const pullStart = pull.timestamp
+	const pullEnd = pull.timestamp + pull.duration
+	const names = report.meta.phases?.find(phase => phase.boss === fight.boss)?.phases
+
+	const sorted = [...transitions]
+		.map(transition => ({id: transition.id, start: report.meta.start + transition.startTime}))
+		.sort((a, b) => a.start - b.start)
+		.filter(transition => transition.start < pullEnd)
+
+	return sorted.map((transition, index) => ({
+		number: index + 1,
+		name: names?.[transition.id - 1],
+		start: index === 0 ? pullStart : Math.max(pullStart, transition.start),
+		end: index === sorted.length - 1 ? pullEnd : Math.min(pullEnd, sorted[index + 1].start),
+	}))
+}
+
+function detectPhasesFromEvents(report: Report, pull: Pull, events: readonly Event[]): Phase[] {
 	const pullStart = pull.timestamp
 	const pullEnd = pull.timestamp + pull.duration
 

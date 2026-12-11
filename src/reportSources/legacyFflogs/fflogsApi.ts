@@ -1,189 +1,487 @@
 import * as Sentry from '@sentry/browser'
 import * as Errors from 'errors'
-import ky, {Options, Hooks} from 'ky'
-import {fflogsApiKeyStore} from 'store/fflogsApiKey'
-import {Fight,  ReportEventsQuery, ReportEventsResponse} from './eventTypes'
+import {fflogsAuthStore} from 'store/fflogsAuth'
+import {
+	Actor,
+	ActorFightInstance,
+	ActorType,
+	Fight,
+	FflogsEvent,
+	Pet,
+	Phase,
+	ProcessedReportFightsResponse,
+	ReportFightsResponse,
+	ReportLanguage,
+} from './eventTypes'
+import {FFLOGS_URL} from './fflogsAuth'
 import {Report} from './legacyStore'
+
+/**
+ * Client for the FF Logs v2 (GraphQL) API, authorised with the access token the
+ * user obtained by signing in to FF Logs. Responses are converted into the
+ * shapes of the v1 API that the rest of the legacy adapter is written against.
+ */
 
 type CacheBehavior = 'read' | 'bypass'
 
-const FROM_CACHE_HEADER = '__from-cache'
+const GRAPHQL_URL = `${FFLOGS_URL}/api/v2/user`
+// Synthetic GET address used as the Cache API key for a GraphQL request.
+const CACHE_KEY_BASE = `${FFLOGS_URL}/__xivanalysis-cache/v2`
+
 const HTTP_UNAUTHORIZED = 401
 const HTTP_TOO_MANY_REQUESTS = 429
+const EVENTS_PAGE_LIMIT = 10000
+const PERCENTAGE_SCALE = 100
 
-const API_KEY_PARAM = 'api_key'
-// Parameters that should not affect which cached response is used.
-const CACHE_IGNORED_PARAMS = [API_KEY_PARAM, 'bypassCache']
-
-const options: Options = {
-	prefixUrl: process.env.REACT_APP_FFLOGS_V1_BASE_URL,
-	// We're dealing with some potentially slow endpoints - avoid throwing obtuse errors if it takes a bit
-	timeout: false,
+interface GraphqlError {
+	message: string
 }
 
-// Core API via ky
-export const fflogsApi = ky.create(options)
+interface GraphqlResponse<T> {
+	data?: T
+	errors?: GraphqlError[]
+}
 
-/**
- * Resolve the FFLogs API key to use for requests. The user's own key (entered
- * in the sidebar settings) takes priority; the build-time key is only intended
- * as a fallback for local development.
- */
-function getApiKey(): string | undefined {
-	if (fflogsApiKeyStore.hasApiKey) {
-		return fflogsApiKeyStore.apiKey
+const NOT_FOUND_PATTERN = /does not exist|permission|private/i
+
+function getAccessToken(): string {
+	if (fflogsAuthStore.accessToken === '') {
+		throw new Errors.FflogsLoginRequiredError()
 	}
-	return process.env.REACT_APP_FFLOGS_V1_API_KEY || undefined
+	if (fflogsAuthStore.isExpired()) {
+		fflogsAuthStore.logout()
+		throw new Errors.FflogsLoginExpiredError()
+	}
+	return fflogsAuthStore.accessToken
 }
 
-/** Strip parameters that shouldn't be stored or compared, such as the API key. */
-export function sanitiseUrl(url: string): string {
+export function toCacheKey(query: string, variables: Record<string, unknown>): string {
+	const params = new URLSearchParams({q: query.replace(/\s+/g, ' ').trim(), v: JSON.stringify(variables)})
+	return `${CACHE_KEY_BASE}?${params.toString()}`
+}
+
+async function readCache<T>(cache: Cache | undefined, key: string): Promise<T | undefined> {
+	if (cache == null) { return }
 	try {
-		const parsed = new URL(url)
-		for (const param of CACHE_IGNORED_PARAMS) {
-			parsed.searchParams.delete(param)
-		}
-		return parsed.toString()
-	} catch {
-		return url.replace(/([?&])api_key=[^&]*/g, '$1api_key=[redacted]')
-	}
-}
-
-// Cache entries are keyed without the API key, so changing keys doesn't throw
-// away cached reports, and the key itself is never written to the cache.
-const toCacheKey = (request: Request) => sanitiseUrl(request.url)
-
-function createCacheHooks(cache: Cache | undefined, behavior: CacheBehavior): Hooks {
-	if (cache == null) { return {} }
-
-	return {
-		// If bypassing the cache, disable beforeRequest to prevent reading from it
-		// - we still want to cache responses.
-		beforeRequest: behavior === 'bypass' ? [] : [
-			async request => {
-				try {
-					// Before sending a request, try to fetch it from the cache.
-					const cachedResponse = await cache.match(toCacheKey(request))
-					// If we got a cached response, mark it so we don't try to re-cache it later.
-					cachedResponse?.headers.append(FROM_CACHE_HEADER, 'true')
-					return cachedResponse
-				} catch (error) {
-					// Catch errors when dealing with the cache, and report them -
-					// a failure here should not halt the program, it's just a cache.
-					Sentry.withScope(scope => {
-						scope.setExtras({url: toCacheKey(request)})
-						Sentry.captureException(error)
-					})
-				}
-			},
-		],
-
-		afterResponse: [
-			(request, _options, response) => {
-				// If the response was fetched from cache, don't need to do anything.
-				if (response.headers.has(FROM_CACHE_HEADER)) {
-					return
-				}
-
-				// Try to save successful responses to the cache. Failure can be ignored
-				// as far as the user is concerned.
-				if (response.ok) {
-					try {
-						cache.put(toCacheKey(request), response)
-					} catch (error) {
-						Sentry.withScope(scope => {
-							scope.setExtras({
-								error,
-								url: toCacheKey(request),
-							})
-							Sentry.captureMessage('Failed to save response to cache.', Sentry.Severity.Warning)
-						})
-					}
-				}
-			},
-		],
-	}
-}
-
-export async function fetchFflogs<T>(
-	url: string,
-	searchParameters: Record<string, string | number | boolean>,
-	cache: Cache | undefined,
-	behavior: CacheBehavior
-) {
-	const apiKey = getApiKey()
-	if (apiKey == null) {
-		throw new Errors.MissingApiKeyError()
-	}
-
-	try {
-		return await fflogsApi.get(url, {
-			searchParams: {
-				...searchParameters,
-				[API_KEY_PARAM]: apiKey,
-			},
-			hooks: createCacheHooks(cache, behavior),
-		}).json<T>()
+		const response = await cache.match(key)
+		return response != null ? await response.json() as T : undefined
 	} catch (error) {
-		if (error instanceof ky.HTTPError && error.response.status === HTTP_TOO_MANY_REQUESTS) {
-			throw new Errors.TooManyRequestsError()
-		}
-
-		if (error instanceof ky.HTTPError && error.response.status === HTTP_UNAUTHORIZED) {
-			throw new Errors.InvalidApiKeyError()
-		}
-
-		if (!(error instanceof Error)) {
-			throw error
-		}
-
-		throw new Errors.UnknownApiError({inner: error})
+		// A failure here should not halt the program, it's just a cache.
+		Sentry.captureException(error)
 	}
 }
 
-function fetchEvents(
-	code: string,
-	searchParams: Record<string, string | number | boolean>,
-	cache: Cache | undefined,
-	behavior: CacheBehavior,
-) {
-	return fetchFflogs<ReportEventsResponse>(`report/events/${code}`, searchParams, cache, behavior)
+async function writeCache(cache: Cache | undefined, key: string, data: unknown) {
+	if (cache == null) { return }
+	try {
+		await cache.put(key, new Response(JSON.stringify(data), {headers: {'Content-Type': 'application/json'}}))
+	} catch (error) {
+		Sentry.withScope(scope => {
+			scope.setExtras({error})
+			Sentry.captureMessage('Failed to save response to cache.', Sentry.Severity.Warning)
+		})
+	}
 }
 
-async function requestEvents(
-	code: string,
-	query: ReportEventsQuery,
-	cache: Cache | undefined
-) {
-	const searchParams = query as Record<string, string | number | boolean>
-	let response = await fetchEvents(
-		code,
-		searchParams,
+/** Run a query against the FF Logs v2 user API. */
+export async function queryFflogs<T>(
+	query: string,
+	variables: Record<string, unknown>,
+	cache?: Cache,
+	behavior: CacheBehavior = 'read',
+	shouldCache: (data: T) => boolean = () => true,
+): Promise<T> {
+	const cacheKey = toCacheKey(query, variables)
+	if (behavior === 'read') {
+		const cached = await readCache<T>(cache, cacheKey)
+		if (cached != null) { return cached }
+	}
+
+	const token = getAccessToken()
+
+	let response: Response
+	try {
+		response = await window.fetch(GRAPHQL_URL, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${token}`,
+			},
+			body: JSON.stringify({query, variables}),
+		})
+	} catch (error) {
+		throw new Errors.UnknownApiError({inner: error instanceof Error ? error : new Error(String(error))})
+	}
+
+	if (response.status === HTTP_UNAUTHORIZED) {
+		fflogsAuthStore.logout()
+		throw new Errors.FflogsLoginExpiredError()
+	}
+	if (response.status === HTTP_TOO_MANY_REQUESTS) {
+		throw new Errors.TooManyRequestsError()
+	}
+
+	const json: GraphqlResponse<T> | undefined = await response.json().catch(() => undefined)
+
+	const errors = json?.errors ?? []
+	if (errors.some(error => NOT_FOUND_PATTERN.test(error.message))) {
+		throw new Errors.ReportNotFoundError()
+	}
+	if (!response.ok || errors.length > 0 || json?.data == null) {
+		const message = errors.map(error => error.message).join('; ') || `HTTP ${response.status}`
+		throw new Errors.UnknownApiError({inner: new Error(`FF Logs API: ${message}`)})
+	}
+
+	if (shouldCache(json.data)) {
+		await writeCache(cache, cacheKey, json.data)
+	}
+	return json.data
+}
+
+// -----
+// Report & fights
+// -----
+
+interface V2FightNpc {
+	id: number
+	gameID?: number
+	instanceCount?: number
+	groupCount?: number
+	petOwner?: number
+}
+
+interface V2Fight {
+	id: number
+	encounterID: number
+	name: string
+	kill?: boolean | null
+	difficulty?: number | null
+	size?: number | null
+	standardComposition?: boolean | null
+	bossPercentage?: number | null
+	fightPercentage?: number | null
+	startTime: number
+	endTime: number
+	combatTime?: number | null
+	gameZone?: {id: number, name?: string | null} | null
+	phaseTransitions?: Array<{id: number, startTime: number}> | null
+	friendlyPlayers?: number[] | null
+	friendlyNPCs?: V2FightNpc[] | null
+	friendlyPets?: V2FightNpc[] | null
+	enemyNPCs?: V2FightNpc[] | null
+	enemyPets?: V2FightNpc[] | null
+}
+
+interface V2Actor {
+	id: number
+	gameID: number
+	name: string
+	type: string
+	subType?: string | null
+	petOwner?: number | null
+}
+
+export interface V2Report {
+	title: string
+	startTime: number
+	endTime: number
+	fights?: V2Fight[] | null
+	phases?: Array<{encounterID: number, phases: Array<{id: number, name: string, isIntermission?: boolean | null}>}> | null
+	masterData?: {
+		lang?: string | null
+		actors?: V2Actor[] | null
+	} | null
+}
+
+const FIGHT_NPC_FIELDS = 'id gameID instanceCount groupCount petOwner'
+
+export const REPORT_QUERY = `
+query XivaReport($code: String!) {
+	reportData {
+		report(code: $code) {
+			title
+			startTime
+			endTime
+			fights {
+				id
+				encounterID
+				name
+				kill
+				difficulty
+				size
+				standardComposition
+				bossPercentage
+				fightPercentage
+				startTime
+				endTime
+				combatTime
+				gameZone { id name }
+				phaseTransitions { id startTime }
+				friendlyPlayers
+				friendlyNPCs { ${FIGHT_NPC_FIELDS} }
+				friendlyPets { ${FIGHT_NPC_FIELDS} }
+				enemyNPCs { ${FIGHT_NPC_FIELDS} }
+				enemyPets { ${FIGHT_NPC_FIELDS} }
+			}
+			phases {
+				encounterID
+				phases { id name isIntermission }
+			}
+			masterData(translate: true) {
+				lang
+				actors { id gameID name type subType petOwner }
+			}
+		}
+	}
+}`
+
+interface ReportQueryResult {
+	reportData?: {report?: V2Report | null} | null
+}
+
+const ACTOR_TYPES = new Set<string>(Object.values(ActorType))
+
+function resolveActorType(actor: V2Actor): ActorType {
+	const subType = actor.subType ?? ''
+	if (ACTOR_TYPES.has(subType)) {
+		return subType as ActorType
+	}
+	switch (actor.type) {
+	case 'Pet': return ActorType.PET
+	case 'NPC': return ActorType.NPC
+	default: return ActorType.UNKNOWN
+	}
+}
+
+const LANGUAGES = new Set<string>(Object.values(ReportLanguage))
+const resolveLanguage = (lang?: string | null) =>
+	lang != null && LANGUAGES.has(lang) ? lang as ReportLanguage : ReportLanguage.UNKNOWN
+
+const toV1Percentage = (value?: number | null) =>
+	value != null ? Math.round(value * PERCENTAGE_SCALE) : undefined
+
+/** Convert a v2 report into the v1 `report/fights` response shape. */
+export function adaptV2Report(report: V2Report): ReportFightsResponse {
+	const shared = {
+		title: report.title,
+		start: report.startTime,
+		end: report.endTime,
+		owner: '',
+		zone: 0,
+	}
+
+	if (report.fights == null || report.masterData?.actors == null) {
+		return {...shared, exportedCharacters: [], processing: true}
+	}
+
+	const fights: Fight[] = report.fights.map(fight => ({
+		id: fight.id,
+		boss: fight.encounterID,
+		name: fight.name,
+		zoneID: fight.gameZone?.id ?? 0,
+		zoneName: fight.gameZone?.name ?? '',
+		difficulty: fight.difficulty ?? undefined,
+		bossPercentage: toV1Percentage(fight.bossPercentage),
+		fightPercentage: toV1Percentage(fight.fightPercentage),
+		kill: fight.kill ?? undefined,
+		size: fight.size ?? undefined,
+		standardComposition: fight.standardComposition ?? undefined,
+		start_time: fight.startTime,
+		end_time: fight.endTime,
+		// Optional in practice - pre-6.4 logs and trash have no combat time.
+		combatTime: fight.combatTime as number,
+		phaseTransitions: fight.phaseTransitions ?? undefined,
+	}))
+
+	// Which fights each actor took part in, and on which side.
+	const friendlyIn = new Map<number, ActorFightInstance[]>()
+	const enemyIn = new Map<number, ActorFightInstance[]>()
+	const record = (map: Map<number, ActorFightInstance[]>, actorId: number, instance: ActorFightInstance) => {
+		const list = map.get(actorId) ?? []
+		list.push(instance)
+		map.set(actorId, list)
+	}
+	const toInstance = (fightId: number, npc: V2FightNpc): ActorFightInstance => ({
+		id: fightId,
+		instances: npc.instanceCount ?? undefined,
+		groups: npc.groupCount ?? undefined,
+	})
+
+	for (const fight of report.fights) {
+		fight.friendlyPlayers?.forEach(id => record(friendlyIn, id, {id: fight.id}))
+		for (const npc of [...fight.friendlyNPCs ?? [], ...fight.friendlyPets ?? []]) {
+			record(friendlyIn, npc.id, toInstance(fight.id, npc))
+		}
+		for (const npc of [...fight.enemyNPCs ?? [], ...fight.enemyPets ?? []]) {
+			record(enemyIn, npc.id, toInstance(fight.id, npc))
+		}
+	}
+
+	const friendlies: Actor[] = []
+	const enemies: Actor[] = []
+	const friendlyPets: Pet[] = []
+	const enemyPets: Pet[] = []
+
+	for (const actor of report.masterData.actors) {
+		const isFriendly = actor.type === 'Player' || friendlyIn.has(actor.id)
+		const base: Actor = {
+			guid: actor.gameID,
+			id: actor.id,
+			name: actor.name,
+			type: resolveActorType(actor),
+			fights: (isFriendly ? friendlyIn.get(actor.id) : enemyIn.get(actor.id)) ?? [],
+		}
+
+		if (actor.type === 'Pet' && actor.petOwner != null) {
+			(isFriendly ? friendlyPets : enemyPets).push({...base, petOwner: actor.petOwner})
+			continue
+		}
+
+		(isFriendly ? friendlies : enemies).push(base)
+	}
+
+	const phases: Phase[] = (report.phases ?? []).map(encounter => {
+		const sorted = [...encounter.phases].sort((a, b) => a.id - b.id)
+		const names: string[] = []
+		const intermissions: boolean[] = []
+		for (const phase of sorted) {
+			names[phase.id - 1] = phase.name
+			intermissions[phase.id - 1] = phase.isIntermission ?? false
+		}
+		return {boss: encounter.encounterID, phases: names, intermissions}
+	})
+
+	const processed: ProcessedReportFightsResponse = {
+		...shared,
+		fights,
+		friendlies,
+		enemies,
+		friendlyPets,
+		enemyPets,
+		phases,
+		lang: resolveLanguage(report.masterData.lang),
+	}
+	return processed
+}
+
+export async function fetchReportFights(code: string, cache: Cache | undefined, behavior: CacheBehavior) {
+	const data = await queryFflogs<ReportQueryResult>(
+		REPORT_QUERY,
+		{code},
 		cache,
-		'read'
+		behavior,
+		// Don't cache reports that are still being processed.
+		result => result.reportData?.report?.fights != null,
 	)
 
-	// If it's blank, try again, bypassing the cache
-	if (response === '') {
-		response = await fetchEvents(
-			code,
-			searchParams,
+	const report = data.reportData?.report
+	if (report == null) {
+		throw new Errors.ReportNotFoundError()
+	}
+
+	return adaptV2Report(report)
+}
+
+// -----
+// Events
+// -----
+
+export const EVENTS_QUERY = `
+query XivaEvents($code: String!, $fightIDs: [Int], $startTime: Float, $endTime: Float, $hostilityType: HostilityType) {
+	reportData {
+		report(code: $code) {
+			events(
+				fightIDs: $fightIDs
+				startTime: $startTime
+				endTime: $endTime
+				hostilityType: $hostilityType
+				translate: true
+				includeResources: true
+				useAbilityIDs: false
+				limit: ${EVENTS_PAGE_LIMIT}
+			) {
+				data
+				nextPageTimestamp
+			}
+		}
+	}
+}`
+
+interface EventsQueryResult {
+	reportData?: {
+		report?: {
+			events?: {
+				data?: FflogsEvent[] | null
+				nextPageTimestamp?: number | null
+			} | null
+		} | null
+	} | null
+}
+
+type Hostility = 'Friendlies' | 'Enemies'
+
+async function fetchEventsFor(
+	code: string,
+	fight: Fight,
+	hostilityType: Hostility,
+	cache: Cache | undefined,
+): Promise<FflogsEvent[]> {
+	const events: FflogsEvent[] = []
+	let startTime: number = fight.start_time
+
+	while (true) {
+		const data = await queryFflogs<EventsQueryResult>(
+			EVENTS_QUERY,
+			{code, fightIDs: [fight.id], startTime, endTime: fight.end_time, hostilityType},
 			cache,
-			'bypass'
 		)
+		const page = data.reportData?.report?.events
+		if (page == null) {
+			throw new Errors.ReportProcessingError()
+		}
+
+		const pageEvents = page.data ?? []
+		events.push(...pageEvents)
+
+		const next = page.nextPageTimestamp
+		if (next == null || pageEvents.length === 0 || next <= startTime || next >= fight.end_time) {
+			break
+		}
+		startTime = next
 	}
 
-	// If it's _still_ blank, bail and get them to retry
-	if (response === '') {
-		throw new Errors.ReportProcessingError()
+	return events
+}
+
+/**
+ * Merge two timestamp-ordered event lists. Events that are returned for both
+ * sides (such as targetability or limit break updates) are only kept once.
+ */
+export function mergeEventLists(friendlies: FflogsEvent[], enemies: FflogsEvent[]): FflogsEvent[] {
+	const merged: FflogsEvent[] = []
+	let f = 0
+	let e = 0
+	while (f < friendlies.length || e < enemies.length) {
+		const takeFriendly = e >= enemies.length
+			|| (f < friendlies.length && friendlies[f].timestamp <= enemies[e].timestamp)
+		merged.push(takeFriendly ? friendlies[f++] : enemies[e++])
 	}
 
-	// If it's a string at this point, there's an upstream failure.
-	if (typeof response === 'string') {
-		throw new Error(response)
+	// Drop exact duplicates that share a timestamp.
+	const result: FflogsEvent[] = []
+	let bucketTimestamp: number | undefined
+	let bucket = new Set<string>()
+	for (const event of merged) {
+		if (event.timestamp !== bucketTimestamp) {
+			bucketTimestamp = event.timestamp
+			bucket = new Set()
+		}
+		const key = JSON.stringify(event)
+		if (bucket.has(key)) { continue }
+		bucket.add(key)
+		result.push(event)
 	}
-
-	return response
+	return result
 }
 
 // Helper for pagination and suchforth
@@ -191,8 +489,6 @@ export async function getFflogsEvents(
 	report: Report,
 	fight: Fight,
 ) {
-	const {code} = report
-
 	// Grab the cache storage we'll be using for requests.
 	let cache: Cache | undefined
 	try {
@@ -202,26 +498,13 @@ export async function getFflogsEvents(
 		cache = undefined
 	}
 
-	// Base parameters
-	const searchParams: ReportEventsQuery = {
-		start: fight.start_time,
-		end: fight.end_time,
-		translate: true,
-	}
+	// The v2 API returns events for one side at a time, unlike v1's report/events.
+	const [friendlies, enemies] = await Promise.all([
+		fetchEventsFor(report.code, fight, 'Friendlies', cache),
+		fetchEventsFor(report.code, fight, 'Enemies', cache),
+	])
 
-	// Initial data request
-	let data = await requestEvents(code, searchParams, cache)
-	const events = data.events
-
-	// Handle pagination
-	while (data.nextPageTimestamp && data.events.length > 0) {
-		searchParams.start = data.nextPageTimestamp
-		data = await requestEvents(code, searchParams, cache)
-		events.push(...data.events)
-	}
-
-	// And done
-	return events
+	return mergeEventLists(friendlies, enemies)
 }
 
 export async function getCache(code: Report['code']): Promise<Cache | undefined> {

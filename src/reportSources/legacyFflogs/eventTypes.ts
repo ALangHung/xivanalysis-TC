@@ -22,11 +22,22 @@ export interface Fight {
 	start_time: number
 	end_time: number
 	combatTime: number
+
+	/** Phase transitions observed during the fight, from the FF Logs v2 API. */
+	phaseTransitions?: PhaseTransition[]
+}
+
+export interface PhaseTransition {
+	/** Phase ID, 1-based. Matches the index of the phase name in Phase.phases (+1). */
+	id: number
+	/** Timestamp relative to the report start. */
+	startTime: number
 }
 
 export interface Phase {
 	boss: Fight['boss']
 	phases: string[]
+	intermissions?: boolean[]
 }
 
 // -----

@@ -1,7 +1,16 @@
 import {Trans} from '@lingui/react/macro'
-import {BaseError, InvalidApiKeyError, MissingApiKeyError, Severity, SEVERITY} from 'errors'
+import {
+	BaseError,
+	FflogsClientNotConfiguredError,
+	FflogsLoginExpiredError,
+	FflogsLoginFailedError,
+	FflogsLoginRequiredError,
+	Severity,
+	SEVERITY,
+} from 'errors'
 import {ReactNode} from 'react'
-import {Message, MessageProps} from 'semantic-ui-react'
+import {startLogin} from 'reportSources/legacyFflogs/fflogsAuth'
+import {Button, Message, MessageProps} from 'semantic-ui-react'
 
 // Error type render config
 const ERROR_PROPS: Record<Severity, Partial<MessageProps>> = {
@@ -19,18 +28,40 @@ export type ErrorMessageProps = {
 	error: Error & Partial<BaseError>
 }
 
+interface LocalisedText {
+	header: ReactNode
+	detail: ReactNode
+	/** Offer a sign-in button with the message. */
+	signIn?: boolean
+}
+
 // Translated copy for errors whose text should follow the site language.
-function getLocalisedText(error: Error): {header: ReactNode, detail: ReactNode} | undefined {
-	if (error instanceof MissingApiKeyError) {
+function getLocalisedText(error: Error): LocalisedText | undefined {
+	if (error instanceof FflogsLoginRequiredError) {
 		return {
-			header: <Trans id="core.error.fflogs-api-key-missing.header">FF Logs API key required.</Trans>,
-			detail: <Trans id="core.error.fflogs-api-key-missing.detail">xivanalysis requests data from FF Logs using your own API key, so the API quota used is yours. Enter your FF Logs V1 client key under "FF Logs API key" in the sidebar, then try again. You can create one on your FF Logs profile page.</Trans>,
+			header: <Trans id="core.error.fflogs-login-required.header">Sign in to FF Logs to continue.</Trans>,
+			detail: <Trans id="core.error.fflogs-login-required.detail">xivanalysis loads reports from FF Logs with your own FF Logs account, so the API quota used is yours. Sign in with FF Logs, then this page will load.</Trans>,
+			signIn: true,
 		}
 	}
-	if (error instanceof InvalidApiKeyError) {
+	if (error instanceof FflogsLoginExpiredError) {
 		return {
-			header: <Trans id="core.error.fflogs-api-key-invalid.header">FF Logs rejected your API key.</Trans>,
-			detail: <Trans id="core.error.fflogs-api-key-invalid.detail">FF Logs did not accept the API key saved in the sidebar. Check that you copied your V1 client key correctly from your FF Logs profile page, save it again, and retry.</Trans>,
+			header: <Trans id="core.error.fflogs-login-expired.header">Your FF Logs sign-in has expired.</Trans>,
+			detail: <Trans id="core.error.fflogs-login-expired.detail">FF Logs no longer accepts the sign-in saved in this browser. Sign in with FF Logs again to continue.</Trans>,
+			signIn: true,
+		}
+	}
+	if (error instanceof FflogsLoginFailedError) {
+		return {
+			header: <Trans id="core.error.fflogs-login-failed.header">Signing in to FF Logs did not complete.</Trans>,
+			detail: <Trans id="core.error.fflogs-login-failed.detail">FF Logs sent you back, but the sign-in could not be finished. Try signing in again.</Trans>,
+			signIn: true,
+		}
+	}
+	if (error instanceof FflogsClientNotConfiguredError) {
+		return {
+			header: <Trans id="core.error.fflogs-not-configured.header">FF Logs sign-in is not set up.</Trans>,
+			detail: <Trans id="core.error.fflogs-not-configured.detail">This build has no FF Logs client ID. Set REACT_APP_FFLOGS_CLIENT_ID to a public FF Logs API client whose redirect URLs include this site, then rebuild.</Trans>,
 		}
 	}
 	return undefined
@@ -42,12 +73,19 @@ export function ErrorMessage({error}: ErrorMessageProps) {
 		<Message
 			{...(ERROR_PROPS[error.severity || SEVERITY.ERROR])}
 			header={localised?.header ?? (error.message || error.toString())}
-			content={<p>
-				{localised?.detail ?? (error.detail || (
-					<Trans id="core.error.unknown">xivanalysis encountered an unknown error. If this issue persists, let us know on Discord.</Trans>
-				))}
-				{error.inner && <pre>{error.inner.toString()}</pre>}
-			</p>}
+			content={<>
+				<p>
+					{localised?.detail ?? (error.detail || (
+						<Trans id="core.error.unknown">xivanalysis encountered an unknown error. If this issue persists, let us know on Discord.</Trans>
+					))}
+					{error.inner && <pre>{error.inner.toString()}</pre>}
+				</p>
+				{localised?.signIn && (
+					<Button primary onClick={() => { startLogin().catch(() => undefined) }}>
+						<Trans id="core.fflogs-login.sign-in">Sign in with FF Logs</Trans>
+					</Button>
+				)}
+			</>}
 		/>
 	)
 }

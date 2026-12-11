@@ -1,6 +1,6 @@
 import {configure} from 'mobx'
 import {createContext, ReactNode} from 'react'
-import {fflogsApiKeyStore} from './fflogsApiKey'
+import {fflogsAuthStore} from './fflogsAuth'
 import {globalErrorStore} from './globalError'
 import {i18nStore} from './i18n'
 import {settingsStore} from './settings'
@@ -12,7 +12,7 @@ configure({
 })
 
 export const stores = {
-	fflogsApiKeyStore,
+	fflogsAuthStore,
 	globalErrorStore,
 	i18nStore,
 	settingsStore,
@@ -20,10 +20,14 @@ export const stores = {
 }
 
 configureStorage({
-	fflogsApiKeyStore,
+	fflogsAuthStore,
 	i18nStore,
 	settingsStore,
 })
+
+// The v1 API key setting was replaced by signing in to FF Logs - drop any key
+// an earlier version saved.
+localStorage.removeItem('fflogsApiKeyStore')
 
 export const StoreContext = createContext(stores)
 

@@ -87,3 +87,30 @@ describe('sliceToPhase', () => {
 		])
 	})
 })
+
+describe('detectPhases with FF Logs phase transitions', () => {
+	const reportStart = START - 10_000
+	const fflogsReport = {
+		meta: {
+			source: 'legacyFflogs',
+			start: reportStart,
+			fights: [{id: 1,
+				boss: 1079,
+				phaseTransitions: [
+					{id: 1, startTime: 10_000},
+					{id: 2, startTime: 130_000},
+					{id: 3, startTime: 250_000},
+				]}],
+			phases: [{boss: 1079, phases: ['P1', 'P2', 'P3']}],
+		},
+	} as unknown as Report
+
+	it('uses the reported transitions and names, ignoring targetability', () => {
+		const phases = detectPhases(fflogsReport, pull, [hit(1, 'boss1')])
+		expect(phases).toEqual([
+			{number: 1, name: 'P1', start: START, end: s(120)},
+			{number: 2, name: 'P2', start: s(120), end: s(240)},
+			{number: 3, name: 'P3', start: s(240), end: s(300)},
+		])
+	})
+})

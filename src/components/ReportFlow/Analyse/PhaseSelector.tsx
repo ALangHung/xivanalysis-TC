@@ -49,7 +49,7 @@ export function PhaseSelector({phases, pull, selected, onSelect}: PhaseSelectorP
 
 			<div className={styles.note}>
 				<Trans id="core.analyse.phase.note">
-					Phases are detected from periods where no enemy can be targeted. Analysis of a single phase starts fresh at the phase boundary, so some metrics may differ slightly from the full pull.
+					Phases come from the transitions FF Logs records, or from periods where no enemy can be targeted when it has none. Analysis of a single phase starts fresh at the phase boundary, so some metrics may differ slightly from the full pull.
 				</Trans>
 			</div>
 		</Segment>
