@@ -15,7 +15,7 @@ export interface PhaseSelectorProps {
 
 /** Lets the user limit the analysis to a single phase of the pull. */
 export function PhaseSelector({phases, pull, selected, onSelect}: PhaseSelectorProps) {
-	const relative = (timestamp: number) => formatDuration(timestamp - pull.timestamp)
+	const relative = (timestamp: number) => formatDuration(timestamp - pull.timestamp, {secondPrecision: 0})
 
 	return (
 		<Segment className={styles.container}>

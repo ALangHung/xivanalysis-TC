@@ -1,4 +1,4 @@
-import {Trans} from '@lingui/react/macro'
+import {Trans, useLingui} from '@lingui/react/macro'
 import {InvalidApiKeyError, MissingApiKeyError} from 'errors'
 import {observer} from 'mobx-react'
 import {FormEvent, useCallback, useContext, useState} from 'react'
@@ -14,6 +14,7 @@ const FFLOGS_PROFILE_URL = 'https://www.fflogs.com/profile'
  */
 export const FflogsApiKey = observer(function FflogsApiKey() {
 	const {fflogsApiKeyStore, globalErrorStore} = useContext(StoreContext)
+	const {t} = useLingui()
 	const [editing, setEditing] = useState(false)
 	const [value, setValue] = useState('')
 
@@ -54,8 +55,8 @@ export const FflogsApiKey = observer(function FflogsApiKey() {
 						spellCheck={false}
 						value={value}
 						onChange={event => setValue(event.target.value)}
-						placeholder="V1 client key"
-						aria-label="FF Logs V1 client key"
+						placeholder={t({id: 'core.fflogs-api-key.placeholder', message: 'V1 client key'})}
+						aria-label={t({id: 'core.fflogs-api-key.input-label', message: 'FF Logs V1 client key'})}
 					/>
 					<button className={styles.button} type="submit" disabled={value.trim() === ''}>
 						<Trans id="core.fflogs-api-key.save">Save</Trans>
