@@ -3,8 +3,8 @@ import {Segment} from 'akkd'
 import classNames from 'classnames'
 import {Pull} from 'report'
 import {formatDuration} from 'utilities'
-import styles from './PhaseSelector.module.css'
 import {Phase} from './phases'
+import styles from './PhaseSelector.module.css'
 
 export interface PhaseSelectorProps {
 	phases: Phase[]

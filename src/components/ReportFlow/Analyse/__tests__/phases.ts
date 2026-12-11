@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-magic-numbers */
 import {Event} from 'event'
 import {Actor, Pull, Report, Team} from 'report'
 import {detectPhases, sliceToPhase} from '../phases'

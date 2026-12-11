@@ -9,6 +9,7 @@ declare namespace PhaseSelectorModuleCssNamespace {
     option: string;
     options: string;
     time: string;
+    title: string;
   }
 }
 
