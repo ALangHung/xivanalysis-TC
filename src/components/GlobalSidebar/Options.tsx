@@ -4,6 +4,7 @@ import {observer} from 'mobx-react'
 import {useRef, useEffect, useContext, ReactNode} from 'react'
 import ReactDOM from 'react-dom'
 import {StoreContext} from 'store'
+import {FflogsApiKey} from './FflogsApiKey'
 import {LinkDiscord, LinkGitHub} from './Links'
 import styles from './Options.module.css'
 import {VersionInfo} from './Version'
@@ -29,6 +30,8 @@ export function Options() {
 		<div className={styles.row}>
 			<I18nMenu/>
 		</div>
+
+		<FflogsApiKey/>
 
 		<div className={classNames(styles.row, styles.meta)}>
 			<LinkDiscord/>

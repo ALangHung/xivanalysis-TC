@@ -11,6 +11,11 @@ if (!Object.hasOwn(Symbol, 'metadata')) {
 	})
 }
 
+// FFLogs requests carry the user's own API key as a query parameter - make sure
+// it never ends up in error reports or breadcrumbs.
+const redactApiKey = (value: string) =>
+	value.replace(/([?&]api_key=)[^&#\s"\\]*/g, '$1[redacted]')
+
 // If we're in prod, boot up sentry
 const {NODE_ENV, REACT_APP_VERSION, REACT_APP_SENTRY_DSN} = process.env
 if (NODE_ENV === 'production' && REACT_APP_SENTRY_DSN) {
@@ -35,6 +40,9 @@ if (NODE_ENV === 'production' && REACT_APP_SENTRY_DSN) {
 			// As I was saying, translate sites...
 			'SecurityError',
 		],
+
+		beforeBreadcrumb: breadcrumb => JSON.parse(redactApiKey(JSON.stringify(breadcrumb))),
+		beforeSend: event => JSON.parse(redactApiKey(JSON.stringify(event))),
 	})
 }
 

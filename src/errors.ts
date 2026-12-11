@@ -83,6 +83,18 @@ export class TooManyRequestsError extends GlobalError {
 	detail = 'Too many requests. Please wait a little while before trying again.'
 }
 
+export class MissingApiKeyError extends GlobalError {
+	override severity = SEVERITY.WARNING
+	override message = 'FF Logs API key required.'
+	detail = 'xivanalysis now requests data from FF Logs using your own API key, so the API quota used is yours. Enter your FF Logs V1 client key in the sidebar settings ("FF Logs API key"), then try again. You can create one on your FF Logs profile page.'
+}
+
+export class InvalidApiKeyError extends GlobalError {
+	override severity = SEVERITY.WARNING
+	override message = 'FF Logs rejected your API key.'
+	detail = 'FF Logs did not accept the API key saved in the sidebar settings. Check that you copied your V1 client key correctly from your FF Logs profile page, save it again, and retry.'
+}
+
 export class UnknownApiError extends GlobalError {
 	override message = 'API Error.'
 	detail = 'An error occured while requesting data from FFLogs. If this issue persists, let us know on Discord.'

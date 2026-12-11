@@ -1,13 +1,19 @@
 import * as Sentry from '@sentry/browser'
 import * as Errors from 'errors'
 import ky, {Options, Hooks} from 'ky'
+import {fflogsApiKeyStore} from 'store/fflogsApiKey'
 import {Fight,  ReportEventsQuery, ReportEventsResponse} from './eventTypes'
 import {Report} from './legacyStore'
 
 type CacheBehavior = 'read' | 'bypass'
 
 const FROM_CACHE_HEADER = '__from-cache'
+const HTTP_UNAUTHORIZED = 401
 const HTTP_TOO_MANY_REQUESTS = 429
+
+const API_KEY_PARAM = 'api_key'
+// Parameters that should not affect which cached response is used.
+const CACHE_IGNORED_PARAMS = [API_KEY_PARAM, 'bypassCache']
 
 const options: Options = {
 	prefixUrl: process.env.REACT_APP_FFLOGS_V1_BASE_URL,
@@ -15,14 +21,37 @@ const options: Options = {
 	timeout: false,
 }
 
-if (process.env.REACT_APP_FFLOGS_V1_API_KEY) {
-	options.searchParams = {
-		api_key: process.env.REACT_APP_FFLOGS_V1_API_KEY,
+// Core API via ky
+export const fflogsApi = ky.create(options)
+
+/**
+ * Resolve the FFLogs API key to use for requests. The user's own key (entered
+ * in the sidebar settings) takes priority; the build-time key is only intended
+ * as a fallback for local development.
+ */
+function getApiKey(): string | undefined {
+	if (fflogsApiKeyStore.hasApiKey) {
+		return fflogsApiKeyStore.apiKey
+	}
+	return process.env.REACT_APP_FFLOGS_V1_API_KEY || undefined
+}
+
+/** Strip parameters that shouldn't be stored or compared, such as the API key. */
+export function sanitiseUrl(url: string): string {
+	try {
+		const parsed = new URL(url)
+		for (const param of CACHE_IGNORED_PARAMS) {
+			parsed.searchParams.delete(param)
+		}
+		return parsed.toString()
+	} catch {
+		return url.replace(/([?&])api_key=[^&]*/g, '$1api_key=[redacted]')
 	}
 }
 
-// Core API via ky
-export const fflogsApi = ky.create(options)
+// Cache entries are keyed without the API key, so changing keys doesn't throw
+// away cached reports, and the key itself is never written to the cache.
+const toCacheKey = (request: Request) => sanitiseUrl(request.url)
 
 function createCacheHooks(cache: Cache | undefined, behavior: CacheBehavior): Hooks {
 	if (cache == null) { return {} }
@@ -34,7 +63,7 @@ function createCacheHooks(cache: Cache | undefined, behavior: CacheBehavior): Ho
 			async request => {
 				try {
 					// Before sending a request, try to fetch it from the cache.
-					const cachedResponse = await cache.match(request)
+					const cachedResponse = await cache.match(toCacheKey(request))
 					// If we got a cached response, mark it so we don't try to re-cache it later.
 					cachedResponse?.headers.append(FROM_CACHE_HEADER, 'true')
 					return cachedResponse
@@ -42,7 +71,7 @@ function createCacheHooks(cache: Cache | undefined, behavior: CacheBehavior): Ho
 					// Catch errors when dealing with the cache, and report them -
 					// a failure here should not halt the program, it's just a cache.
 					Sentry.withScope(scope => {
-						scope.setExtras({request})
+						scope.setExtras({url: toCacheKey(request)})
 						Sentry.captureException(error)
 					})
 				}
@@ -60,12 +89,12 @@ function createCacheHooks(cache: Cache | undefined, behavior: CacheBehavior): Ho
 				// as far as the user is concerned.
 				if (response.ok) {
 					try {
-						cache.put(request, response)
+						cache.put(toCacheKey(request), response)
 					} catch (error) {
 						Sentry.withScope(scope => {
 							scope.setExtras({
 								error,
-								request,
+								url: toCacheKey(request),
 							})
 							Sentry.captureMessage('Failed to save response to cache.', Sentry.Severity.Warning)
 						})
@@ -82,17 +111,26 @@ export async function fetchFflogs<T>(
 	cache: Cache | undefined,
 	behavior: CacheBehavior
 ) {
+	const apiKey = getApiKey()
+	if (apiKey == null) {
+		throw new Errors.MissingApiKeyError()
+	}
+
 	try {
 		return await fflogsApi.get(url, {
 			searchParams: {
-				...(behavior === 'bypass' ? {bypassCache: 'true'} : {}),
 				...searchParameters,
+				[API_KEY_PARAM]: apiKey,
 			},
 			hooks: createCacheHooks(cache, behavior),
 		}).json<T>()
 	} catch (error) {
 		if (error instanceof ky.HTTPError && error.response.status === HTTP_TOO_MANY_REQUESTS) {
 			throw new Errors.TooManyRequestsError()
+		}
+
+		if (error instanceof ky.HTTPError && error.response.status === HTTP_UNAUTHORIZED) {
+			throw new Errors.InvalidApiKeyError()
 		}
 
 		if (!(error instanceof Error)) {

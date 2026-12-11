@@ -1,5 +1,6 @@
 import {configure} from 'mobx'
 import {createContext, ReactNode} from 'react'
+import {fflogsApiKeyStore} from './fflogsApiKey'
 import {globalErrorStore} from './globalError'
 import {i18nStore} from './i18n'
 import {settingsStore} from './settings'
@@ -11,6 +12,7 @@ configure({
 })
 
 export const stores = {
+	fflogsApiKeyStore,
 	globalErrorStore,
 	i18nStore,
 	settingsStore,
@@ -18,6 +20,7 @@ export const stores = {
 }
 
 configureStorage({
+	fflogsApiKeyStore,
 	i18nStore,
 	settingsStore,
 })

@@ -1,0 +1,49 @@
+@value gutter from "theme.module.css";
+
+.container {
+	margin-bottom: gutter !important;
+}
+
+.title {
+	font-weight: bold;
+	margin-bottom: calc(gutter / 2);
+}
+
+.options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(gutter / 2);
+}
+
+.option {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	padding: 6px 10px;
+	border: 1px solid rgba(0, 0, 0, .15);
+	border-radius: 4px;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+
+.option:hover {
+	background: rgba(0, 0, 0, .04);
+}
+
+.active,
+.active:hover {
+	border-color: #2185d0;
+	background: rgba(33, 133, 208, .1);
+}
+
+.time {
+	font-size: .85em;
+	opacity: .7;
+}
+
+.note {
+	margin-top: calc(gutter / 2);
+	font-size: .85em;
+	opacity: .7;
+}

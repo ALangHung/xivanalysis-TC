@@ -51,7 +51,8 @@ export class ReportStore {
 				`report/fights/${code}`,
 				{
 					translate: 'true',
-					..._.omitBy(params, _.isNil),
+					// bypassCache is handled via the local cache behaviour below, not by FFLogs.
+					..._.omitBy(_.omit(params, 'bypassCache'), _.isNil),
 				},
 				cache,
 				bypassCache ? 'bypass' : 'read',

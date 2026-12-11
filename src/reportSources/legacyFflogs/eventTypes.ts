@@ -479,7 +479,7 @@ export enum ReportLanguage {
 
 export interface ReportFightsQuery {
 	translate?: boolean,
-	// This is only a thing when hitting an instance of @xivanalysis/server
+	// Only used to skip the local response cache - not sent to FFLogs.
 	bypassCache?: boolean,
 }
 
